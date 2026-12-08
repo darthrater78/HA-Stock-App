@@ -7,3 +7,5 @@ __pycache__/
 
 # Local assistant working files: gate tracker, session handoff notes.
 .claude/
+.dev-skills-gates.md
+.dev-skills-handoff.md
