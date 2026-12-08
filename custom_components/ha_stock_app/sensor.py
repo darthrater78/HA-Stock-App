@@ -264,20 +264,8 @@ class MarketStatusSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self) -> str:
-        now = market_now(self.hass, self.coordinator.market_tz)
-        d = now.date()
-        if d.weekday() >= 5:
-            return "Closed - Weekend"
-        if not NYSECalendar.is_trading_day(d):
-            return "Closed - Holiday"
-        t = now.time()
-        close_time = NYSECalendar.market_close_time(d)
-        open_time = NYSECalendar.market_open_time()
-        if open_time <= t < close_time:
-            if close_time.hour == 13:
-                return "Early Close"
-            return "Open"
-        return "Closed - After Hours"
+        tz = self.coordinator.market_tz
+        return NYSECalendar.session(market_now(self.hass, tz), tz)
 
     @property
     def extra_state_attributes(self) -> dict:

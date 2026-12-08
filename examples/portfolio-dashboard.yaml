@@ -98,11 +98,13 @@ sections:
           {% set s = states('sensor.ha_stock_app_market_status') %}
           {% if s == 'Open' %}mdi:chart-line
           {% elif s == 'Early Close' %}mdi:clock-alert
+          {% elif s in ['Pre-Market', 'After Hours', 'Overnight'] %}mdi:weather-night
           {% else %}mdi:chart-line-variant{% endif %}
         icon_color: >
           {% set s = states('sensor.ha_stock_app_market_status') %}
           {% if s == 'Open' %}green
           {% elif s == 'Early Close' %}orange
+          {% elif s in ['Pre-Market', 'After Hours', 'Overnight'] %}blue
           {% else %}grey{% endif %}
         badge_icon: >
           {% if states('sensor.ha_stock_app_market_status') == 'Open'

@@ -1,6 +1,6 @@
 # HA Stock App
 
-[GitHub repository](https://github.com/darthrater78/HA-Stock-App) · [Release notes for v2.7.15](https://github.com/darthrater78/HA-Stock-App/releases/tag/v2.7.15)
+[GitHub repository](https://github.com/darthrater78/HA-Stock-App) · [Release notes for v2026.12.08](https://github.com/darthrater78/HA-Stock-App/releases/tag/v2026.12.08)
 
 A Home Assistant custom integration (HACS) for tracking stock prices and, optionally, Monarch Money account balances — with all scheduling and notification logic built into the integration itself.
 
@@ -21,7 +21,7 @@ A Home Assistant custom integration (HACS) for tracking stock prices and, option
 - **Account sync** — trigger a real bank sync via Monarch's API with configurable cooldown (4–24 hours), with completion status in the logbook
 - **Daily change % sensors** — per-symbol percentage change sensors for history graph charting
 - **Debug logging** — toggle verbose logging on/off from a switch entity on the device page (session-only, no integration reload)
-- **Diagnostics** — Market Status, Last Stock Poll, and Monarch Package Version sensors show at a glance whether the market is open, when prices last updated, and what Monarch library version is installed
+- **Diagnostics** — Market Status, Last Stock Poll, and Monarch Package Version sensors show at a glance which trading session is active (pre-market, open, after hours, overnight, or closed), when prices last updated, and what Monarch library version is installed
 - **Credit card balance tracking** — fires an event whenever a credit card balance changes between Monarch polls (payment posted, new charge, etc.)
 - **Logbook integration** — all scheduled actions and events (polls, price alerts, summaries, paycheck detection, credit card changes, Monarch refreshes) appear in the device's Activity tab
 - **Device grouping** — all entities are grouped under a single HA Stock App device with proper `SensorDeviceClass.MONETARY` for currency display
@@ -99,7 +99,7 @@ All events are fired on the HA event bus (`ha_stock_app_*`). The integration tra
 | `button.py` | Manual refresh buttons (stocks, Monarch, 401k trigger, test notification) and Sync Monarch Accounts (real bank sync with configurable cooldown). Stock and 401k buttons fire their corresponding events immediately |
 | `select.py` | Test notification type picker — sets which event the test button fires |
 | `switch.py` | Debug logging toggle — session-only switch that sets the integration's log level without triggering an integration reload |
-| `market.py` | NYSE calendar (holidays, early closes, trading-day checks), timezone resolution, `next_market_time` schedule resolver, quiet-hours logic, pay-window parser. Zero HA dependencies at module scope — testable standalone |
+| `market.py` | NYSE calendar (holidays, early closes, trading-day checks, the extended-hours session behind Market Status), timezone resolution, `next_market_time` schedule resolver, quiet-hours logic, pay-window parser. Zero HA dependencies at module scope — testable standalone |
 | `monarch.py` | Monarch Money API client: session persistence with `0o600` file permissions, exponential login backoff (rate-limit-aware), holdings retrieval with explicit error distinction from empty results |
 | `providers.py` | Stock provider abstraction (`StockProvider` ABC) with `FinnhubProvider` implementation. 15-second request timeout. Symbol validation via regex |
 | `logbook.py` | Logbook event descriptions for all eleven event types |
@@ -180,6 +180,12 @@ python3 -m unittest discover tests
 ```
 
 ## Version History
+
+### v2026.12.08 — 2026-12-08
+- **Breaking: the Market Status sensor no longer reports `Closed - After Hours`.** Nasdaq and NYSE Arca began trading 23 hours a day, five days a week on December 6, 2026, so the hours that label covered now have real trading sessions. Automations or templates that compare against `Closed - After Hours` should check for `After Hours`, `Overnight` or `Closed` instead. `Open`, `Early Close`, `Closed - Weekend` and `Closed - Holiday` are unchanged
+- **Market Status shows the extended sessions** — `Pre-Market` (4:00–9:30), `Open` (9:30–16:00), `After Hours` (16:00–20:00, or 13:00–17:00 on early-close days), `Closed` during the nightly 20:00–21:00 pause, and `Overnight` from 21:00 until pre-market. The weekend runs from Friday 20:00 to Sunday 21:00, and there is no overnight session into a market holiday. Price polling, alerts, and the end-of-day summary still follow the regular 9:30–16:00 session, because Finnhub's quotes don't include extended-hours trades
+- The example dashboard shows the extended sessions with a blue night icon
+- **Versions are now dates** (`YYYY.MM.DD`, with `-2` for a second release on the same day). This release follows v2.7.15 and sorts above it, so HACS sees it as an update
 
 ### v2.7.15 — 2026-09-24
 - **Fixed prices showing the previous close after the opening bell** — the same problem the v2.7.13 end-of-day fix solved, at the other end of the day. With the market-hours gate on, polling pauses overnight and the first poll after 9:30 landed wherever the poll interval happened to fall, so with a 5-minute interval prices could show yesterday's close until about 9:35. Prices are now fetched at 9:30 every trading day, and the regular polls continue from there
