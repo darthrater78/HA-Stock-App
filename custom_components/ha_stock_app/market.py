@@ -8,6 +8,22 @@ _LOGGER = logging.getLogger(__name__)
 
 ET = ZoneInfo("America/New_York")
 
+# Extended-hours session boundaries (23/5 trading), in market time.
+PRE_MARKET_START = time(4, 0)
+POST_MARKET_END = time(20, 0)
+OVERNIGHT_START = time(21, 0)
+
+# Market Status sensor states. "Open" and "Early Close" predate 23/5 trading
+# and are kept as-is so existing templates keep working.
+STATUS_OPEN = "Open"
+STATUS_EARLY_CLOSE = "Early Close"
+STATUS_PRE_MARKET = "Pre-Market"
+STATUS_AFTER_HOURS = "After Hours"
+STATUS_OVERNIGHT = "Overnight"
+STATUS_CLOSED = "Closed"
+STATUS_CLOSED_WEEKEND = "Closed - Weekend"
+STATUS_CLOSED_HOLIDAY = "Closed - Holiday"
+
 
 def market_tz(name: str | None = None) -> ZoneInfo:
     """Resolve a configured IANA zone name, falling back to Eastern."""
@@ -216,3 +232,46 @@ class NYSECalendar:
             return False
         t = local.time()
         return NYSECalendar.market_open_time() <= t < NYSECalendar.market_close_time(d)
+
+    @staticmethod
+    def post_market_end_time(d: date) -> time:
+        """End of the after-hours session: 20:00, or 17:00 on early-close days."""
+        if d in NYSECalendar.early_closes(d.year):
+            return time(17, 0)
+        return POST_MARKET_END
+
+    @staticmethod
+    def session(dt: datetime, tz: ZoneInfo | None = None) -> str:
+        """Which trading session dt falls in, as a Market Status label.
+
+        Since 2026-12-06 Nasdaq and NYSE Arca trade 23 hours a day, five days
+        a week: pre-market 04:00-09:30, regular 09:30-16:00, after hours
+        16:00-20:00, then a one-hour pause and an overnight session from
+        21:00 that counts toward the next trading day. The week runs from
+        Sunday 21:00 to Friday 20:00, and there is no overnight session into
+        a holiday. The regular session and the holiday calendar are unchanged.
+        """
+        local = dt.astimezone(tz or ET)
+        d = local.date()
+        t = local.time()
+        trading_today = NYSECalendar.is_trading_day(d)
+
+        if trading_today:
+            if t < PRE_MARKET_START:
+                return STATUS_OVERNIGHT
+            if t < NYSECalendar.market_open_time():
+                return STATUS_PRE_MARKET
+            close = NYSECalendar.market_close_time(d)
+            if t < close:
+                return STATUS_EARLY_CLOSE if close < time(16, 0) else STATUS_OPEN
+            if t < NYSECalendar.post_market_end_time(d):
+                return STATUS_AFTER_HOURS
+
+        if t >= OVERNIGHT_START and NYSECalendar.is_trading_day(d + timedelta(days=1)):
+            return STATUS_OVERNIGHT
+
+        if not trading_today:
+            return STATUS_CLOSED_WEEKEND if d.weekday() >= 5 else STATUS_CLOSED_HOLIDAY
+        if d.weekday() == 4:
+            return STATUS_CLOSED_WEEKEND
+        return STATUS_CLOSED

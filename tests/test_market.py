@@ -167,6 +167,101 @@ class TestNextMarketTime(unittest.TestCase):
         self.assertEqual(checked, 730 * 4 * 4)
 
 
+class TestSession(unittest.TestCase):
+    """Market Status labels under 23/5 trading (from 2026-12-06).
+
+    Each case is (ET wall-clock time, expected label). Boundaries are tested on
+    both sides: a session starts at its listed minute and has ended by the next
+    session's listed minute.
+    """
+
+    def _check(self, cases):
+        for stamp, expected in cases:
+            with self.subTest(stamp=stamp):
+                when = dt.datetime.fromisoformat(stamp).replace(tzinfo=ET)
+                self.assertEqual(market.NYSECalendar.session(when, ET), expected)
+
+    def test_ordinary_trading_day(self):
+        self._check([
+            ("2026-12-07 00:00", "Overnight"),
+            ("2026-12-07 03:59", "Overnight"),
+            ("2026-12-07 04:00", "Pre-Market"),
+            ("2026-12-07 09:29", "Pre-Market"),
+            ("2026-12-07 09:30", "Open"),
+            ("2026-12-07 15:59", "Open"),
+            ("2026-12-07 16:00", "After Hours"),
+            ("2026-12-07 19:59", "After Hours"),
+            ("2026-12-07 20:00", "Closed"),
+            ("2026-12-07 20:59", "Closed"),
+            ("2026-12-07 21:00", "Overnight"),
+            ("2026-12-07 23:59", "Overnight"),
+        ])
+
+    def test_weekend_runs_friday_2000_to_sunday_2100(self):
+        self._check([
+            ("2026-12-11 19:59", "After Hours"),
+            ("2026-12-11 20:00", "Closed - Weekend"),
+            ("2026-12-11 21:00", "Closed - Weekend"),
+            ("2026-12-12 12:00", "Closed - Weekend"),
+            ("2026-12-13 20:59", "Closed - Weekend"),
+            ("2026-12-13 21:00", "Overnight"),
+            ("2026-12-14 02:00", "Overnight"),
+        ])
+
+    def test_early_close_day(self):
+        # Christmas Eve 2026 (Thu): regular session to 13:00, after hours to
+        # 17:00, and no overnight session into the Christmas holiday.
+        self._check([
+            ("2026-12-24 12:59", "Early Close"),
+            ("2026-12-24 13:00", "After Hours"),
+            ("2026-12-24 16:59", "After Hours"),
+            ("2026-12-24 17:00", "Closed"),
+            ("2026-12-24 21:00", "Closed"),
+            ("2026-12-25 10:00", "Closed - Holiday"),
+            ("2026-11-27 17:00", "Closed - Weekend"),  # day after Thanksgiving (Fri)
+        ])
+
+    def test_no_overnight_session_into_a_holiday(self):
+        self._check([
+            ("2026-04-02 21:00", "Closed"),            # Thu before Good Friday
+            ("2026-04-03 02:00", "Closed - Holiday"),
+            ("2027-01-17 21:00", "Closed - Weekend"),  # Sun before MLK Day
+            ("2027-01-18 10:00", "Closed - Holiday"),
+        ])
+
+    def test_overnight_session_resumes_on_holiday_evening(self):
+        # The session opening at 21:00 on MLK Day trades toward Tuesday.
+        self._check([
+            ("2027-01-18 20:59", "Closed - Holiday"),
+            ("2027-01-18 21:00", "Overnight"),
+            ("2027-01-19 03:00", "Overnight"),
+            ("2027-01-19 04:00", "Pre-Market"),
+        ])
+
+    def test_converts_from_other_zones(self):
+        utc = dt.timezone.utc
+        self.assertEqual(
+            market.NYSECalendar.session(dt.datetime(2026, 12, 7, 14, 30, tzinfo=utc), ET),
+            "Open",
+        )
+        self.assertEqual(
+            market.NYSECalendar.session(dt.datetime(2026, 12, 8, 2, 0, tzinfo=utc), ET),
+            "Overnight",
+        )
+
+    def test_regular_session_agrees_with_is_market_open(self):
+        """Open/Early Close exactly when is_market_open says so, all of 2026."""
+        start = dt.datetime(2026, 1, 1, tzinfo=ET)
+        for step in range(365 * 24 * 4):
+            when = start + dt.timedelta(minutes=15 * step)
+            label = market.NYSECalendar.session(when, ET)
+            self.assertEqual(
+                label in ("Open", "Early Close"),
+                market.NYSECalendar.is_market_open(when, ET),
+                when,
+            )
+
+
 class TestQuietHours(unittest.TestCase):
     """Regression cases for the 401k deferral window.
 
