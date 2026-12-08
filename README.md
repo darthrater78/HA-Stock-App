@@ -158,6 +158,17 @@ Configuration is entirely through the HA UI:
 5. Choose P&L accounts and map holdings to live Finnhub symbols
 6. Fine-tune feature toggles (market hours gating, market timezone, EOD summary, 401k reporting, paycheck detection, debug logging, etc.) via the integration's **Configure** options
 
+## Security architecture
+
+How the integration handles credentials and network access, kept current as the code changes.
+
+- **What is stored, and where.** The Finnhub API key, the Monarch email, password and optional MFA (TOTP) secret are saved in the integration's config entry, which Home Assistant keeps in `.storage/core.config_entries`. Home Assistant has no encrypted secret store for integrations, so these sit unencrypted at rest, protected by the permissions on the Home Assistant config directory. Anyone who can read that directory or an unencrypted backup of it can read them. The Monarch session token is saved separately in `.storage/ha_stock_app/monarch_session.json`, with the folder set to owner-only (`0700`) and the file to `0600`.
+- **No inbound surface.** The integration opens no ports and registers no webhooks or HTTP views. It only makes outbound calls to Finnhub and Monarch.
+- **Network.** All calls use HTTPS with certificate verification left on: Finnhub through Home Assistant's shared aiohttp session, and Monarch through the `monarchmoneycommunity` library. The Finnhub key travels in the `X-Finnhub-Token` header, not the URL, so it stays out of proxy and access logs.
+- **Logs.** Credentials, tokens and full API responses are never logged; failures are logged by exception type and HTTP status only.
+- **Dependencies.** The one runtime dependency (`monarchmoneycommunity`, declared in `manifest.json`) is audited with `pip-audit` weekly and whenever the manifest changes. GitHub Actions pins are watched by Dependabot.
+- **CI and releases.** Workflow actions are pinned to commit SHAs (except `hacs/action`, which HACS requires unpinned), checkouts don't keep credentials, every workflow has least-privilege permissions and timeouts, and workflow files are linted with actionlint. A release publishes only when its tag is on `master`, CI passed for that exact commit, and the tag matches the version in `manifest.json`. Publishing goes through the `release` environment, where a required reviewer can be set to approve each release.
+
 ## Development
 
 The market calendar, timezone handling, schedule resolution and quiet-hours logic
